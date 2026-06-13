@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DAB+ Tuner</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:      #0f1117;
+      --surface: #1a1d27;
+      --border:  #2d3148;
+      --accent:  #5865f2;
+      --accent2: #4752c4;
+      --text:    #e2e4f0;
+      --muted:   #8b8fa8;
+      --success: #3ba55d;
+      --danger:  #ed4245;
+      --drag-bg: #252840;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 15px;
+      line-height: 1.5;
+      padding: 1.5rem;
+    }
+
+    h1 { font-size: 1.5rem; font-weight: 700; margin-bottom: 0.25rem; }
+    .subtitle { color: var(--muted); margin-bottom: 1.5rem; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.25rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .card h2 {
+      font-size: 1rem;
+      font-weight: 600;
+      margin-bottom: 1rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    /* Now playing */
+    #now-playing {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+    .playing-dot {
+      width: 12px; height: 12px;
+      border-radius: 50%;
+      background: var(--success);
+      flex-shrink: 0;
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+    .playing-dot.idle { background: var(--muted); animation: none; }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.3; }
+    }
+    #now-playing-label {
+      font-size: 1.1rem;
+      font-weight: 600;
+    }
+    #now-playing-ensemble {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    /* Scan button */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.5rem 1rem;
+      border-radius: 6px;
+      border: none;
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-weight: 600;
+      transition: background 0.15s;
+    }
+    .btn-primary   { background: var(--accent);  color: #fff; }
+    .btn-primary:hover { background: var(--accent2); }
+    .btn-success   { background: var(--success); color: #fff; }
+    .btn-success:hover { filter: brightness(1.1); }
+    .btn-sm        { padding: 0.3rem 0.7rem; font-size: 0.82rem; }
+    .btn:disabled  { opacity: 0.5; cursor: default; }
+
+    /* Channel list (favourites sortable) */
+    #fav-list {
+      list-style: none;
+    }
+
+    #fav-list li {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.6rem 0.75rem;
+      border-radius: 7px;
+      cursor: grab;
+      user-select: none;
+      border: 1px solid transparent;
+      transition: background 0.1s, border-color 0.1s;
+      margin-bottom: 4px;
+    }
+    #fav-list li:hover       { background: var(--drag-bg); }
+    #fav-list li.dragging    { opacity: 0.4; }
+    #fav-list li.drag-over   { border-color: var(--accent); background: var(--drag-bg); }
+    #fav-list li.active-ch   { border-color: var(--success); }
+
+    .drag-handle {
+      color: var(--muted);
+      font-size: 1rem;
+      cursor: grab;
+      flex-shrink: 0;
+    }
+
+    .ch-index {
+      color: var(--muted);
+      font-size: 0.8rem;
+      width: 1.6rem;
+      text-align: right;
+      flex-shrink: 0;
+    }
+
+    .ch-label {
+      flex: 1;
+      font-weight: 500;
+    }
+
+    .ch-ensemble {
+      font-size: 0.78rem;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    /* All-channels list */
+    #all-channels {
+      list-style: none;
+    }
+    #all-channels li {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.5rem 0.75rem;
+      border-radius: 7px;
+      margin-bottom: 4px;
+    }
+    #all-channels li:hover { background: var(--drag-bg); }
+
+    .ch-info { flex: 1; }
+    .ch-info .name  { font-weight: 500; }
+    .ch-info .meta  { font-size: 0.8rem; color: var(--muted); }
+
+    /* Actions row */
+    .actions {
+      display: flex;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    #save-status {
+      font-size: 0.85rem;
+      color: var(--success);
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    #save-status.visible { opacity: 1; }
+
+    #scan-status {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 0.5rem;
+    }
+    .tab {
+      padding: 0.3rem 0.8rem;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      font-size: 0.9rem;
+      background: none;
+      color: var(--muted);
+      font-weight: 600;
+      transition: all 0.15s;
+    }
+    .tab.active, .tab:hover {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+
+    .empty-state {
+      text-align: center;
+      color: var(--muted);
+      padding: 2rem;
+    }
+  </style>
+</head>
+<body>
+
+<h1>📻 DAB+ Tuner</h1>
+<p class="subtitle">Netherlands Band III • Raspberry Pi 5</p>
+
+<!-- Now Playing -->
+<div class="card">
+  <h2>Now Playing</h2>
+  <div id="now-playing">
+    <div class="playing-dot idle" id="playing-dot"></div>
+    <div>
+      <div id="now-playing-label">Not playing</div>
+      <div id="now-playing-ensemble"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Actions -->
+<div class="card">
+  <div class="actions">
+    <button class="btn btn-primary" id="scan-btn" onclick="startScan()">
+      🔍 Scan for channels
+    </button>
+    <span id="scan-status"></span>
+
+    <button class="btn btn-success" id="save-btn" onclick="saveFavourites()" style="margin-left:auto">
+      💾 Save order
+    </button>
+    <span id="save-status">Saved!</span>
+  </div>
+</div>
+
+<!-- Channel lists -->
+<div class="card">
+  <div class="tabs">
+    <button class="tab active" onclick="showTab('favourites', this)">Favourites</button>
+    <button class="tab"        onclick="showTab('all',        this)">All channels</button>
+  </div>
+
+  <div id="tab-favourites" class="tab-pane active">
+    <p style="color:var(--muted);font-size:0.85rem;margin-bottom:0.75rem">
+      Drag to reorder. The car stereo will see channels in this order.
+    </p>
+    <ul id="fav-list"></ul>
+  </div>
+
+  <div id="tab-all" class="tab-pane">
+    <ul id="all-channels"></ul>
+  </div>
+</div>
+
+<script>
+// ---------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------
+let allChannels  = [];
+let favourites   = [];   // ordered labels
+let currentLabel = null;
+let dragSrcIdx   = null;
+
+// ---------------------------------------------------------------------------
+// Boot
+// ---------------------------------------------------------------------------
+async function init() {
+  await Promise.all([loadChannels(), loadCurrent()]);
+  render();
+  setInterval(loadCurrent, 5000);
+}
+
+// ---------------------------------------------------------------------------
+// Data loading
+// ---------------------------------------------------------------------------
+async function loadChannels() {
+  try {
+    const [chRes, favRes] = await Promise.all([
+      fetch('/channels'),
+      fetch('/favourites'),
+    ]);
+    allChannels = await chRes.json();
+    favourites  = await favRes.json();
+  } catch (e) {
+    console.error('Failed to load channels', e);
+  }
+}
+
+async function loadCurrent() {
+  try {
+    const res  = await fetch('/current');
+    const data = await res.json();
+    if (data.playing && data.channel) {
+      currentLabel = data.channel.label;
+    } else {
+      currentLabel = null;
+    }
+    updateNowPlaying(data);
+  } catch (e) {
+    // Server not ready yet
+  }
+}
+
+function updateNowPlaying(data) {
+  const dot      = document.getElementById('playing-dot');
+  const label    = document.getElementById('now-playing-label');
+  const ensemble = document.getElementById('now-playing-ensemble');
+
+  if (data.playing && data.channel) {
+    dot.classList.remove('idle');
+    label.textContent    = data.channel.label;
+    ensemble.textContent = `Ensemble ${data.channel.ensemble}`;
+  } else {
+    dot.classList.add('idle');
+    label.textContent    = 'Not playing';
+    ensemble.textContent = '';
+  }
+
+  // Refresh active highlight in list
+  document.querySelectorAll('#fav-list li').forEach(li => {
+    li.classList.toggle('active-ch', li.dataset.label === currentLabel);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------
+function render() {
+  renderFavourites();
+  renderAll();
+}
+
+function renderFavourites() {
+  const ul = document.getElementById('fav-list');
+  ul.innerHTML = '';
+
+  if (favourites.length === 0) {
+    ul.innerHTML = '<li class="empty-state">No favourites yet. Scan for channels first.</li>';
+    return;
+  }
+
+  const chMap = Object.fromEntries(allChannels.map(c => [c.label, c]));
+
+  favourites.forEach((label, idx) => {
+    const ch = chMap[label];
+    const li = document.createElement('li');
+    li.dataset.label = label;
+    li.dataset.idx   = idx;
+    if (label === currentLabel) li.classList.add('active-ch');
+
+    li.draggable = true;
+    li.innerHTML = `
+      <span class="drag-handle">⠿</span>
+      <span class="ch-index">${idx + 1}</span>
+      <span class="ch-label">${esc(label)}</span>
+      <span class="ch-ensemble">${ch ? esc(ch.ensemble) : ''}</span>
+      <button class="btn btn-sm btn-primary" onclick="playChannel('${esc(label)}')">▶ Play</button>
+    `;
+
+    li.addEventListener('dragstart',  onDragStart);
+    li.addEventListener('dragover',   onDragOver);
+    li.addEventListener('drop',       onDrop);
+    li.addEventListener('dragend',    onDragEnd);
+    ul.appendChild(li);
+  });
+}
+
+function renderAll() {
+  const ul = document.getElementById('all-channels');
+  ul.innerHTML = '';
+
+  if (allChannels.length === 0) {
+    ul.innerHTML = '<li class="empty-state">No channels found. Click "Scan for channels".</li>';
+    return;
+  }
+
+  allChannels.forEach(ch => {
+    const li = document.createElement('li');
+    li.innerHTML = `
+      <div class="ch-info">
+        <div class="name">${esc(ch.label)}</div>
+        <div class="meta">Ensemble ${esc(ch.ensemble)} · ${esc(ch.type || 'DAB+')}</div>
+      </div>
+      <div style="display:flex;gap:0.5rem">
+        <button class="btn btn-sm btn-primary" onclick="playChannel('${esc(ch.label)}')">▶ Play</button>
+        <button class="btn btn-sm" style="background:var(--border)" onclick="addToFav('${esc(ch.label)}')">+ Fav</button>
+      </div>
+    `;
+    ul.appendChild(li);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Actions
+// ---------------------------------------------------------------------------
+async function playChannel(label) {
+  try {
+    await fetch(`/channel/${encodeURIComponent(label)}`, { method: 'POST' });
+    currentLabel = label;
+    document.querySelectorAll('#fav-list li').forEach(li =>
+      li.classList.toggle('active-ch', li.dataset.label === label)
+    );
+    document.getElementById('playing-dot').classList.remove('idle');
+    document.getElementById('now-playing-label').textContent = label;
+  } catch (e) {
+    alert('Failed to switch channel: ' + e);
+  }
+}
+
+function addToFav(label) {
+  if (!favourites.includes(label)) {
+    favourites.push(label);
+    renderFavourites();
+  }
+}
+
+async function saveFavourites() {
+  try {
+    await fetch('/favourites', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(favourites),
+    });
+    const el = document.getElementById('save-status');
+    el.classList.add('visible');
+    setTimeout(() => el.classList.remove('visible'), 2000);
+  } catch (e) {
+    alert('Failed to save: ' + e);
+  }
+}
+
+async function startScan() {
+  const btn    = document.getElementById('scan-btn');
+  const status = document.getElementById('scan-status');
+  btn.disabled = true;
+  status.textContent = 'Scanning… (this takes ~30 seconds)';
+
+  try {
+    const res  = await fetch('/scan', { method: 'POST' });
+    const data = await res.json();
+    if (data.status === 'already_scanning') {
+      status.textContent = 'Already scanning…';
+    } else {
+      pollScanStatus(btn, status);
+    }
+  } catch (e) {
+    status.textContent = 'Error: ' + e;
+    btn.disabled = false;
+  }
+}
+
+async function pollScanStatus(btn, status) {
+  const interval = setInterval(async () => {
+    try {
+      const res  = await fetch('/scan/status');
+      const data = await res.json();
+      status.textContent = `Scanning… found ${data.channels_found} channels`;
+      if (!data.scanning) {
+        clearInterval(interval);
+        btn.disabled = false;
+        status.textContent = `Done — found ${data.channels_found} channels`;
+        await loadChannels();
+        render();
+      }
+    } catch (e) {
+      clearInterval(interval);
+      btn.disabled = false;
+    }
+  }, 2000);
+}
+
+// ---------------------------------------------------------------------------
+// Drag-and-drop reorder
+// ---------------------------------------------------------------------------
+function onDragStart(e) {
+  dragSrcIdx = parseInt(this.dataset.idx);
+  this.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move';
+}
+
+function onDragOver(e) {
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  document.querySelectorAll('#fav-list li').forEach(li => li.classList.remove('drag-over'));
+  this.classList.add('drag-over');
+}
+
+function onDrop(e) {
+  e.preventDefault();
+  const targetIdx = parseInt(this.dataset.idx);
+  if (dragSrcIdx === null || dragSrcIdx === targetIdx) return;
+
+  const moved = favourites.splice(dragSrcIdx, 1)[0];
+  favourites.splice(targetIdx, 0, moved);
+  renderFavourites();
+}
+
+function onDragEnd() {
+  this.classList.remove('dragging');
+  document.querySelectorAll('#fav-list li').forEach(li => li.classList.remove('drag-over'));
+  dragSrcIdx = null;
+}
+
+// ---------------------------------------------------------------------------
+// Tabs
+// ---------------------------------------------------------------------------
+function showTab(id, btn) {
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + id).classList.add('active');
+  btn.classList.add('active');
+}
+
+// ---------------------------------------------------------------------------
+// Utilities
+// ---------------------------------------------------------------------------
+function esc(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+// ---------------------------------------------------------------------------
+// Init
+// ---------------------------------------------------------------------------
+init();
+</script>
+</body>
+</html>

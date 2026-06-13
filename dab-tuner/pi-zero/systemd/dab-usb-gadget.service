@@ -1,0 +1,33 @@
+[Unit]
+Description=DAB+ USB Mass Storage Gadget Setup
+Documentation=https://github.com/your-repo/dab-tuner
+After=local-fs.target network.target
+# Must run before channel syncer
+Before=dab-channel-syncer.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+
+# Set your Pi 5 IP here (or override via /etc/dab-tuner/config)
+EnvironmentFile=-/etc/dab-tuner/config
+Environment=PI5_IP=192.168.1.100
+Environment=PI5_PORT=5000
+Environment=GADGET_IMG=/opt/dab-gadget/gadget.img
+Environment=GADGET_IMG_MB=64
+Environment=GADGET_MOUNT=/opt/dab-gadget/mnt
+Environment=GADGET_NAME=dab_tuner
+
+ExecStart=/bin/bash /opt/dab-tuner/usb_gadget_setup.sh
+
+# Tear down cleanly on stop
+ExecStop=/bin/bash -c '\
+    echo "" > /sys/kernel/config/usb_gadget/dab_tuner/UDC 2>/dev/null || true; \
+    umount /opt/dab-gadget/mnt 2>/dev/null || true'
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=dab-usb-gadget
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,47 @@
+[Unit]
+Description=DAB+ Channel Manager (Flask API + MP3 stream)
+Documentation=https://github.com/your-repo/dab-tuner
+After=network-online.target sound.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=dab
+Group=dab
+
+# Working directory and executable
+WorkingDirectory=/opt/dab-tuner
+ExecStart=/usr/bin/python3 /opt/dab-tuner/channel_manager.py
+
+# Environment
+Environment=DAB_DATA_DIR=/opt/dab-tuner
+Environment=DAB_PIPE=/tmp/dab.pipe
+Environment=DAB_MP3_BITRATE=128k
+Environment=DAB_HOST=0.0.0.0
+Environment=DAB_PORT=5000
+# Uncomment and set if your DAB stick is not auto-detected:
+# Environment=DAB_DEVICE=0
+# Uncomment for verbose logging:
+# Environment=PYTHONUNBUFFERED=1
+
+# Restart policy
+Restart=on-failure
+RestartSec=5s
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+# Resource limits
+LimitNOFILE=4096
+
+# Security hardening
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/opt/dab-tuner /tmp
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=dab-channel-manager
+
+[Install]
+WantedBy=multi-user.target

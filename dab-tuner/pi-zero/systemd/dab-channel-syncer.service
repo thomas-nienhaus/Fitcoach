@@ -1,0 +1,33 @@
+[Unit]
+Description=DAB+ Channel Syncer (keeps USB gadget playlist updated)
+Documentation=https://github.com/your-repo/dab-tuner
+After=dab-usb-gadget.service network-online.target
+Requires=dab-usb-gadget.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+
+EnvironmentFile=-/etc/dab-tuner/config
+Environment=PI5_IP=192.168.1.100
+Environment=PI5_PORT=5000
+Environment=GADGET_IMG=/opt/dab-gadget/gadget.img
+Environment=GADGET_MOUNT=/opt/dab-gadget/mnt
+Environment=POLL_INTERVAL=30
+Environment=MOUNT_RETRIES=5
+Environment=MOUNT_RETRY_DELAY=10
+
+ExecStart=/usr/bin/python3 /opt/dab-tuner/channel_syncer.py
+
+Restart=on-failure
+RestartSec=10s
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=dab-channel-syncer
+
+[Install]
+WantedBy=multi-user.target
